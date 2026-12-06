@@ -77,6 +77,13 @@ function building(): void {
     const stamped = sql`select ${1}`.named("items");
     console.log(stamped.name, stamped.text);
 
+    // the sql-template-strings spelling: append() and setName() chain and keep the type
+    const appended = sql`select id from items where id = ${1}`
+        .append(sql` and active = ${true}`)
+        .append(" order by id")
+        .setName("items");
+    console.log(appended.text, appended.values);
+
     void pool.query(sql`select ${1}`);
     void pool.query(db.build`select ${1}`);
 }
@@ -97,6 +104,8 @@ async function refused(): Promise<void> {
     db.options({ maxPipeline: 10 });
     // @ts-expect-error a statement name is a string
     sql`select 1`.named(7);
+    // @ts-expect-error append() takes a fragment or SQL text, not a value
+    sql`select 1`.append(7);
 
     const result = await db<Item>`select id, name from items`;
     // @ts-expect-error the row type is honoured: there is no such column

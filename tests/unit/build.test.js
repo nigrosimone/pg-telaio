@@ -118,3 +118,34 @@ test("two levels of nesting renumber in position, with values on both sides of e
     );
     assert.deepStrictEqual(q.values, [1, 10, 3, "a%", true]);
 });
+
+test("append() adds a fragment or SQL text at the end, as sql-template-strings does", () => {
+    const q = sql`select id from items where id = ${1}`;
+    assert.strictEqual(q.append(sql` and price > ${10}`), q);
+    q.append(" order by id").append(sql` limit ${5}`);
+    assert.strictEqual(q.text, "select id from items where id = $1 and price > $2 order by id limit $3");
+    assert.deepStrictEqual(q.values, [1, 10, 5]);
+
+    // a fragment carrying helpers keeps them; a query can append itself without looping
+    const self = sql`select ${sql.ident("id")} from items where id = ${2}`;
+    self.append(self);
+    assert.strictEqual(self.text, 'select "id" from items where id = $1select "id" from items where id = $2');
+    assert.deepStrictEqual(self.values, [2, 2]);
+
+    assert.throws(() => sql`select 1`.append(/** @type {any} */ (7)), TypeError);
+});
+
+test("append() after a read recompiles, and the cached text of the template is untouched", () => {
+    const make = () => sql`select id from items where id = ${3}`;
+    const q = make();
+    assert.strictEqual(q.text, "select id from items where id = $1");
+    q.append(" order by id");
+    assert.strictEqual(q.text, "select id from items where id = $1 order by id");
+    // the same call site again: still the original text
+    assert.strictEqual(make().text, "select id from items where id = $1");
+});
+
+test("setName() is named() under the sql-template-strings name", () => {
+    assert.strictEqual(sql`select 1`.setName("one").name, "one");
+    assert.throws(() => sql`select 1`.setName("no good"), TypeError);
+});

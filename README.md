@@ -192,6 +192,40 @@ back to a fresh automatic name, because re-preparing under the refused one would
 await pool.query(sql`select * from items where id = ${id}`.named("items"));
 ```
 
+## Coming from sql-template-strings
+
+[sql-template-strings](https://github.com/felixfbecker/node-sql-template-strings) has no release
+since 2022. For node-postgres code, the pure builder is a drop-in: change the import and the rest
+works as before, `append()` and `setName()` included.
+
+```js
+// before
+const SQL = require("sql-template-strings");
+// after
+const { sql: SQL } = require("pg-telaio");
+
+const query = SQL`select * from books where author = ${author}`;
+if (year) {
+    query.append(SQL` and year > ${year}`);
+}
+query.append(" order by title").setName("books_by_author");
+
+await pool.query(query);
+```
+
+What changes:
+
+| sql-template-strings       | pg-telaio                                        |
+| -------------------------- | ------------------------------------------------ |
+| ``query.append(SQL`...`)`` | the same                                         |
+| `query.append("text")`     | the same, the text is SQL and never a parameter  |
+| `query.setName(name)`      | the same, or `.named(name)`                      |
+| a query inside a query     | spliced and renumbered, not sent as a parameter  |
+| `query.sql`, `useBind()`   | not there: MySQL and Sequelize are not supported |
+
+To go further, `createSql(pool)` runs the same queries without `pool.query()`, with automatic
+statement names and pipelining.
+
 ## The pipelining underneath
 
 `pipeline: true` exists in pg since 8.23.0, but passing it to a `Pool` changes nothing:

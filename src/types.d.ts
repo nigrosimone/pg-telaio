@@ -70,6 +70,10 @@ declare module "pg-telaio" {
         readonly name?: string;
         /** Gives this one query a caller-chosen statement name. Chainable. */
         named(name: string): this;
+        /** The same as named(), the name sql-template-strings uses. */
+        setName(name: string): this;
+        /** Appends a fragment, or a string of SQL text (never a parameter), as sql-template-strings does. Chainable. */
+        append(statement: BuiltQuery | Query | string): this;
     }
 
     /**
@@ -87,6 +91,10 @@ declare module "pg-telaio" {
         readonly name?: string;
         /** Gives this one query a caller-chosen statement name. Chainable. */
         named(name: string): this;
+        /** The same as named(), the name sql-template-strings uses. */
+        setName(name: string): this;
+        /** Appends a fragment, or a string of SQL text (never a parameter), as sql-template-strings does. Chainable. */
+        append(statement: BuiltQuery | Query | string): this;
         /** Runs the query once and caches the promise, so awaiting twice does not run it twice. */
         then<T1 = QueryResult<R>, T2 = never>(
             onfulfilled?: ((value: QueryResult<R>) => T1 | PromiseLike<T1>) | null,
