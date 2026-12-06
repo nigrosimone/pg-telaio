@@ -411,6 +411,50 @@ class Query {
     }
 
     /**
+     * The same as named(), under the name sql-template-strings uses, so code moving from it keeps
+     * working.
+     *
+     * @param {string} name
+     * @returns {this}
+     */
+    setName(name) {
+        return this.named(name);
+    }
+
+    /**
+     * Appends a fragment, or a string of SQL text, to the end of this query, as
+     * sql-template-strings does. A string is SQL, not a value: it is never a parameter.
+     *
+     * @param {Query|string} statement
+     * @returns {this}
+     */
+    append(statement) {
+        if (this._promise !== null) {
+            throw new TypeError("sql: append() on a query that already ran");
+        }
+        // copied every time: the compiled text is cached by strings array, so it must not change
+        const strings = this.strings.slice();
+        const values = this.rawValues.slice();
+        if (statement instanceof Query) {
+            strings[strings.length - 1] += statement.strings[0];
+            for (let i = 1; i < statement.strings.length; i++) {
+                strings.push(statement.strings[i]);
+            }
+            for (const v of statement.rawValues) {
+                values.push(v);
+            }
+        } else if (typeof statement === "string") {
+            strings[strings.length - 1] += statement;
+        } else {
+            throw new TypeError("sql: append() takes a fragment or a string of SQL");
+        }
+        this.strings = strings;
+        this.rawValues = values;
+        this._compiled = null;
+        return this;
+    }
+
+    /**
      * The name to retry with after the server refused `failedName`. For an automatic name this
      * rotates the shared entry; for a caller-chosen one it forces a fresh automatic name, since
      * the chosen name is refused and re-preparing under it would collide.

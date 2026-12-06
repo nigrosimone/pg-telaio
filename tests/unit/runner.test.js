@@ -506,3 +506,15 @@ test("the retry keeps the text and the values, only the name changes", async () 
     assert.deepStrictEqual(calls[1].values, calls[0].values);
     assert.notStrictEqual(calls[1].name, calls[0].name);
 });
+
+test("an appended runner query runs the whole text, and append() after it ran throws", async () => {
+    const pool = fakePool();
+    const tag = createSql(pool, { pipeline: false, prepare: false });
+    const q = tag`select id from items where id = ${1}`.append(sql` and price > ${10}`).append(" /* runner-append */");
+    const got = await q;
+    assert.deepStrictEqual(got, {
+        text: "select id from items where id = $1 and price > $2 /* runner-append */",
+        values: [1, 10]
+    });
+    assert.throws(() => q.append(" order by id"), TypeError);
+});
