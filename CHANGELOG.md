@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.0](https://github.com/nigrosimone/pg-telaio/compare/v1.0.0...v1.1.0) (2026-12-06)
+
+### Features
+
+* add append() and setName() to ease the move from sql-template-strings ([8f214c7](https://github.com/nigrosimone/pg-telaio/commit/8f214c7c05382f657f894a9841757689becd3eb9))
+
 ## [1.0.0](https://github.com/nigrosimone/pg-telaio/compare/v0.1.2...v1.0.0) (2026-08-22)
 
 ### Bug Fixes
