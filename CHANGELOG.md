@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0](https://github.com/nigrosimone/pg-telaio/compare/v1.1.0...v1.2.0) (2026-12-26)
+
+### Features
+
+* abortSignal() gives a query up when its signal aborts, and stops it on Postgres when it runs alone ([b8a180a](https://github.com/nigrosimone/pg-telaio/commit/b8a180aae2c49b0cb38a2f6a44222b124c1bda02))
+
 ## [1.1.0](https://github.com/nigrosimone/pg-telaio/compare/v1.0.0...v1.1.0) (2026-12-06)
 
 ### Features
