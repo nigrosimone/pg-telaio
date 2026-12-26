@@ -213,7 +213,10 @@ test("pg-native, that has no connection to cancel on: the caller is free and not
 
 test("a pool that only has query() still gives the caller up", async () => {
     const sql = createSql({ options: {}, query: () => new Promise(() => {}) }, { pipeline: false });
-    await assert.rejects(sql`select 1`.abortSignal(AbortSignal.timeout(5)), { name: "TimeoutError" });
+    const controller = new AbortController();
+    // not AbortSignal.timeout(): its timer does not keep node alive, and here nothing else does
+    setTimeout(() => controller.abort(), 5);
+    await assert.rejects(sql`select 1`.abortSignal(controller.signal), { name: "AbortError" });
 });
 
 test("where it can not work it says so", async () => {
