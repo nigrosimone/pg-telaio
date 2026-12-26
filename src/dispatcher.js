@@ -36,9 +36,9 @@ function isConnectionError(err) {
  * @param {number} opts.maxPipeline queries in flight per client before callers queue
  * @param {number} [opts.stallMillis] how long a connection may go without a reply before new
  *   queries stop being sent to it; 0 turns the guard off
- * @param {((config: object) => Promise<any>)|null} [opts.overflow] where a query goes while every
+ * @param {((config: object, signal: AbortSignal|null) => Promise<any>)|null} [opts.overflow] where a query goes while every
  *   connection is stalled; without it the caller queues instead
- * @returns {{ query: (config: object) => Promise<any>, close: () => Promise<any> }}
+ * @returns {{ query: (config: object, signal?: AbortSignal|null) => Promise<any>, close: () => Promise<any> }}
  */
 function createDispatcher(Client, config, { connections, maxPipeline, stallMillis = 0, overflow = null }) {
     // a null slot is capacity that was never asked for: nothing is opened until a query picks
@@ -158,14 +158,26 @@ function createDispatcher(Client, config, { connections, maxPipeline, stallMilli
         return { slot: best, stalled };
     };
 
+    /** Lets the first caller in the queue look for a connection again. */
+    const wakeNext = () => {
+        const waiter = waiters.shift();
+        if (waiter) {
+            waiter();
+        }
+    };
+
     return {
         /**
-         * Sends one query on the least-loaded connection, queueing when all are at the cap.
+         * Sends one query on the least-loaded connection, queueing when all are at the cap. When the
+         * signal aborts before that, nothing is sent and undefined comes back: the caller has its
+         * rejection already, see abortable(). After that the reply is still waited for here, the
+         * connection has to count it.
          *
          * @param {object} config a pg query config: text, values, possibly name
+         * @param {AbortSignal|null} [signal]
          * @returns {Promise<any>}
          */
-        async query(config) {
+        async query(config, signal = null) {
             if (closed) {
                 throw new Error("the dispatcher is closed: sql.close() was called");
             }
@@ -187,11 +199,16 @@ function createDispatcher(Client, config, { connections, maxPipeline, stallMilli
                         ({ slot, stalled } = pick());
                         continue;
                     }
-                    return overflow(config);
+                    return overflow(config, signal);
                 }
                 await new Promise((resolve) => waiters.push(resolve));
                 if (closed) {
                     throw new Error("the dispatcher is closed: sql.close() was called");
+                }
+                if (signal !== null && signal.aborted) {
+                    // the place that was freed is for who still wants it
+                    wakeNext();
+                    return undefined;
                 }
                 ({ slot, stalled } = pick());
             }
@@ -205,6 +222,9 @@ function createDispatcher(Client, config, { connections, maxPipeline, stallMilli
                 if (slot.dead) {
                     throw slot.error || new Error("the connection could not be opened");
                 }
+                if (signal !== null && signal.aborted) {
+                    return undefined;
+                }
                 return await slot.client.query(config);
             } catch (err) {
                 // the client does not always emit 'error' when the connection goes away, and a
@@ -217,10 +237,7 @@ function createDispatcher(Client, config, { connections, maxPipeline, stallMilli
             } finally {
                 slot.inflight--;
                 slot.progress = performance.now();
-                const waiter = waiters.shift();
-                if (waiter) {
-                    waiter();
-                }
+                wakeNext();
             }
         },
 

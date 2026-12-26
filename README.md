@@ -285,6 +285,42 @@ When you know a query is slow, send it past the pipelined connections from the s
 const { rows } = await sql.direct`select ... /* the report nobody waits for */`;
 ```
 
+## When nobody waits for the answer
+
+A closed tab does not stop its query: Postgres works to the end, for nobody. Give the query an
+`AbortSignal`, and it is given up when the client goes:
+
+```js
+app.get("/report", async (req, res) => {
+    const { rows } = await sql.direct`select ... from orders`.abortSignal(req.signal);
+    res.json(rows);
+});
+```
+
+The promise rejects at once with the reason of the signal, an `AbortError` by default. What happens
+to the query depends on where it is:
+
+| The query is                           | On Postgres                              |
+| -------------------------------------- | ---------------------------------------- |
+| still waiting for a place              | it is never sent                         |
+| running on the pool, with `sql.direct` | it is stopped                            |
+| already sent on a pipelined connection | it goes to its end, the rows are dropped |
+
+The last one is on purpose. Postgres cancels what a connection is running, not one query, so on a
+shared connection the cancel could kill the query of another caller. Use `sql.direct` for the
+queries that are worth stopping, they are the slow ones.
+
+- Any signal works: `AbortSignal.timeout(2000)` is a time limit for one query, and it rejects with a
+  `TimeoutError`.
+- `req.signal` is in Node.js from 26.1, and in [fulmine.js](https://github.com/nigrosimone/fulmine.js)
+  on every version. Elsewhere make an `AbortController` and call `abort()` on the `close` of the
+  response, if it was not finished.
+- Do not use it on a write if you need to know how it went. The cancel can arrive when the write is
+  already done, and the promise rejects all the same.
+- After a cancel the pool opens another connection in the place of that one, so a late cancel never
+  hits the next query.
+- With `pg-native` the query is not stopped on the server, only the caller is free.
+
 ## What it does not do
 
 Transactions, LISTEN/NOTIFY and COPY keep going through `pool.connect()`, as always. A pipelined

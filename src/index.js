@@ -22,6 +22,7 @@
 
 const { Query, Identifier, Raw, ParamList, InsertValues, SetValues, Dynamic, WrappedParam } = require("./query");
 const { createDispatcher } = require("./dispatcher");
+const { abortable, requestCancel, queryAlone } = require("./cancel");
 
 // The two ways a prepared statement dies without the query being wrong. 0A000 is "cached plan
 // must not change result type", what a schema change does to a named statement; 26000 is
@@ -262,18 +263,22 @@ function createSql(pool, options = {}) {
     }
 
     const connections = pipeline === "auto" ? (poolPipelines(pool) ? 0 : 3) : pipeline === false ? 0 : pipeline;
-    /** @type {{ query: (config: object) => Promise<any>, close: () => Promise<any> }|null} */
+    const clientClass = () => pool.Client || require("pg").Client;
+    const cancel = (/** @type {any} */ client) => requestCancel(clientClass(), configOf(pool), client);
+    // a query on the pool has its connection alone, so there a signal stops it on the server too
+    const onPool = (/** @type {object} */ cfg, /** @type {AbortSignal|null} */ signal) =>
+        signal !== null && typeof pool.connect === "function" ? queryAlone(pool, cancel, cfg, signal) : pool.query(cfg);
+    /** @type {ReturnType<typeof createDispatcher>|null} */
     let dispatcher = null;
     if (connections > 0) {
-        const Client = pool.Client || require("pg").Client;
-        dispatcher = createDispatcher(Client, configOf(pool), {
+        dispatcher = createDispatcher(clientClass(), configOf(pool), {
             connections,
             maxPipeline,
             stallMillis: stallMillis === false ? 0 : stallMillis,
             // where a query goes while every pipelined connection is stuck behind a slow one
             // the pool takes the queries while every pipelined connection is blocked, so it
             // needs room: a one-connection pool would serialise the whole worker there
-            overflow: (cfg) => pool.query(cfg)
+            overflow: onPool
         });
     }
 
@@ -285,21 +290,28 @@ function createSql(pool, options = {}) {
      * @param {Query} query
      * @returns {Promise<any>}
      */
-    const run = async (query) => {
+    const send = async (query) => {
         const text = query.text;
         const values = query.values;
         const name = query.name;
-        const route = dispatcher && !query.direct ? dispatcher : pool;
+        const signal = query._signal;
+        const route = dispatcher && !query.direct ? dispatcher.query : onPool;
         try {
-            return await route.query(name === undefined ? { text, values } : { name, text, values });
+            return await route(name === undefined ? { text, values } : { name, text, values }, signal);
         } catch (err) {
             if (retry && name !== undefined && RETRY_CODES.has(/** @type {any} */ (err).code)) {
                 const fresh = query.freshName(name);
-                return route.query({ name: fresh, text, values });
+                return route({ name: fresh, text, values }, signal);
             }
             throw err;
         }
     };
+
+    /**
+     * @param {Query} query
+     * @returns {Promise<any>}
+     */
+    const run = (query) => (query._signal === null ? send(query) : abortable(query._signal, () => send(query)));
 
     /**
      * Builds the tag for one option set; `derive` hands out siblings that share `run`, the

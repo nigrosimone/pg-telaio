@@ -29,7 +29,7 @@ docker exec -i telaio psql -U bench -d benchmark < bench/seed.sql
 
 ## Where things live
 
-Three files, and the comment block at the top of each says why it is shaped the way it is:
+Four files, and the comment block at the top of each says why it is shaped the way it is:
 
 - `src/index.js` is the tag itself: `createSql`, the helpers, the sibling tags, the retry on a
   dead prepared statement.
@@ -37,6 +37,7 @@ Three files, and the comment block at the top of each says why it is shaped the 
   Nothing is compiled until someone reads it, which is what makes a fragment free.
 - `src/dispatcher.js` holds the pipelined connections and the stall guard. It is not a pool and
   nothing is checked out: a query goes to the connection with the fewest replies outstanding.
+- `src/cancel.js` is what an `AbortSignal` does to a query, and when Postgres is asked to stop it.
 
 Unit tests run the builder and the dispatcher against a fake; the integration suite runs the
 whole thing against the docker Postgres above.
@@ -55,6 +56,8 @@ it improves:
   can hold up every reply queued behind it. Anything on that path needs a test proving a slow
   query cannot silently hold up the fast ones: the stall guard has to be shown routing them
   around it.
+- A cancel goes only to a connection that one query has for itself, and nobody uses that connection
+  after. On a pipelined one it could kill the query of another caller.
 - Every fix comes with a regression test that fails without the fix. Revert the fix and run the
   test before claiming it covers anything: red on the unfixed code is the only proof.
 

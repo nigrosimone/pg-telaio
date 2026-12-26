@@ -360,6 +360,8 @@ class Query {
         // a direct query skips the pipelined connections and rides pool.query()
         this.direct = opts.direct === true;
         this._exec = exec;
+        /** @type {AbortSignal|null} see abortSignal() */
+        this._signal = null;
         /** @type {{ text: string, params: unknown[] }|null} */
         this._compiled = null;
         /** @type {Promise<any>|null} */
@@ -419,6 +421,29 @@ class Query {
      */
     setName(name) {
         return this.named(name);
+    }
+
+    /**
+     * Gives the query up when the signal aborts: the promise rejects with the signal's reason. What
+     * happens on the server is in cancel.js. Not called `signal`: this object is also a pg query
+     * config, and there pg may want an option with that name one day.
+     *
+     * @param {AbortSignal} signal
+     * @returns {this}
+     */
+    abortSignal(signal) {
+        if (this._exec === null) {
+            throw new TypeError("sql: abortSignal() needs a tag made with createSql(pool), this one only builds queries");
+        }
+        if (this._promise !== null) {
+            throw new TypeError("sql: abortSignal() on a query that already ran");
+        }
+        // undefined is refused too: ignored, nothing would say that the query is never given up
+        if (!signal || typeof signal.aborted !== "boolean" || typeof signal.addEventListener !== "function") {
+            throw new TypeError("sql: abortSignal() takes an AbortSignal");
+        }
+        this._signal = signal;
+        return this;
     }
 
     /**

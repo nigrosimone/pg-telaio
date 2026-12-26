@@ -54,6 +54,21 @@ async function helpers(): Promise<void> {
     await db`insert into items ${sql(row, "name", "price")}`;
 }
 
+async function aborting(controller: AbortController): Promise<void> {
+    // chains in any order and keeps the row type
+    const { rows } = await db.direct<Item>`select id, name from items`.named("report").abortSignal(controller.signal);
+    const first: Item = rows[0];
+    console.log(first.id);
+    await db`select 1`.abortSignal(AbortSignal.timeout(2000));
+
+    // @ts-expect-error the controller is not the signal
+    await db`select 1`.abortSignal(controller);
+    // @ts-expect-error req.signal is not on every Node.js, undefined has to be handled
+    await db`select 1`.abortSignal(undefined);
+    // @ts-expect-error build() gives a query that does not run
+    db.build`select 1`.abortSignal(controller.signal);
+}
+
 async function siblings(): Promise<void> {
     await db.unprepared`select 1`;
     await db.prepared`select 1`;
@@ -117,6 +132,7 @@ async function refused(): Promise<void> {
 
 void rows();
 void helpers();
+void aborting(new AbortController());
 void siblings();
 void refused();
 building();

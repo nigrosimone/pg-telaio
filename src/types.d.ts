@@ -95,6 +95,13 @@ declare module "pg-telaio" {
         setName(name: string): this;
         /** Appends a fragment, or a string of SQL text (never a parameter), as sql-template-strings does. Chainable. */
         append(statement: BuiltQuery | Query | string): this;
+        /**
+         * Gives the query up when the signal aborts, and rejects with its reason. A query still
+         * waiting is not sent. One that runs on the pool, `sql.direct`, is stopped on the server
+         * too; on a pipelined connection it goes to its end, and the result is dropped. Chainable,
+         * on the query you await and not on a fragment. The pure builder throws.
+         */
+        abortSignal(signal: AbortSignal): this;
         /** Runs the query once and caches the promise, so awaiting twice does not run it twice. */
         then<T1 = QueryResult<R>, T2 = never>(
             onfulfilled?: ((value: QueryResult<R>) => T1 | PromiseLike<T1>) | null,
